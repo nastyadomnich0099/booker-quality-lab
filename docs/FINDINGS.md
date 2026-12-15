@@ -9,7 +9,7 @@ marked `test.fail()` — it turns red when the defect is fixed, so the fix is lo
 | A11Y-01 | Contact form | Serious | 1.3.1, 4.1.2 | "Message" label is not connected to its textarea | To verify |
 | A11Y-02 | Admin › Rooms | Serious | 1.3.1, 3.3.2, 4.1.2 | Create-room inputs have no labels | To verify |
 | A11Y-03 | Admin › Rooms | Moderate | 4.1.3 | Validation error is not announced to screen readers | To verify |
-| A11Y-04 | Admin › Rooms | Critical | 2.1.1, 4.1.2 | Delete-room control cannot be used with a keyboard | To verify |
+| A11Y-04 | Admin › Rooms | Critical | 2.1.1, 4.1.2 | Delete-room control cannot be used with a keyboard | Confirmed |
 | A11Y-05 | Footer | Serious | 1.4.3 | Footer links have insufficient colour contrast | Confirmed (axe) |
 | A11Y-06 | Footer | Serious | 2.4.4, 4.1.2 | Social icon links have no accessible name | Confirmed (axe) |
 | A11Y-07 | Home › Booking | Critical | 1.3.1, 4.1.2 | Check In / Check Out date inputs have no labels | Confirmed (axe) |
@@ -49,6 +49,7 @@ pointing to the column headers.
 **Expected:** a focusable button named "Delete room 101" that works with Enter/Space.
 **Actual:** a `<span>` with an icon and `onClick` — not focusable, no role, no name.
 Keyboard and screen reader users cannot delete rooms.
+Verified manually in Chrome (keyboard only).
 **Fix:** use `<button type="button" aria-label="Delete room {name}">` with the icon inside.
 
 ## A11Y-05 — Footer links have insufficient contrast
