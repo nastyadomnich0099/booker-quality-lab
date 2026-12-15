@@ -21,6 +21,14 @@ export const RoomSchema = z.object({
 
 export const RoomListSchema = z.object({ rooms: z.array(RoomSchema) });
 
+/**
+ * Minimal room list used only for cleanup. Deliberately lenient: it must still parse
+ * when a test produced an invalid room (e.g. a blank name), so the room can be deleted.
+ */
+export const RoomRefListSchema = z.object({
+  rooms: z.array(z.object({ roomid: z.number(), roomName: z.string() })),
+});
+
 export const MessageSchema = z.object({
   messageid: z.number().int().positive(),
   name: z.string(),

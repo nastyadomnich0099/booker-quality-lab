@@ -15,6 +15,7 @@ marked `test.fail()` — it turns red when the defect is fixed, so the fix is lo
 | A11Y-07 | Home › Booking | Critical | 1.3.1, 4.1.2 | Check In / Check Out date inputs have no labels | Confirmed (axe) |
 | A11Y-08 | Admin | Serious | 1.4.3 | Logout button has insufficient colour contrast | Confirmed (axe) |
 | BUG-01 | Rooms API | Medium | — | `GET /api/room/{unknown id}` returns 500 instead of 404 | Confirmed |
+| BUG-02 | Rooms API / Admin › Rooms | Medium | — | A whitespace-only room name is accepted | Confirmed |
 
 > "To verify": found by reading the app's source code. Reproduce each one on the live site
 > (keyboard + VoiceOver), add a screenshot, then change the status to "Confirmed".
@@ -93,3 +94,16 @@ The default error body reveals that the backend runs on Spring Boot, which helps
 fingerprint the stack.
 **Regression test:** `tests/api/rooms.api.spec.ts` › "unknown room id returns 404", marked
 `test.fail()` — it turns red when the bug is fixed; then remove the annotation.
+
+## BUG-02 — A whitespace-only room name is accepted
+**Steps:** log in as admin → Rooms → type three spaces into the room name, set a price → "Create".
+Or through the API: `POST /api/room` (admin `token` cookie) with `{"roomName": "   ", "type": "Single", "accessible": false, "roomPrice": 100, "features": []}`.
+**Expected:** `400` with "Room name must be set", the same as for an empty name; no room is created.
+**Actual:** `201 Created`; a room named `"   "` appears in the list (blank row in the admin panel,
+nameless card on the home page). An empty name is correctly rejected with `400`.
+**Impact:** blank rooms can be created and booked; they look broken to guests and are hard to
+find in the admin panel.
+**Likely cause:** the room name is validated with `@NotNull`/`@NotEmpty` instead of `@NotBlank`
+(or the value is not trimmed before validation).
+**Regression test:** `tests/e2e/admin-rooms.spec.ts` › "admin cannot create a room with a
+whitespace-only name", marked `test.fail()` — it turns red when the bug is fixed; then remove the annotation.

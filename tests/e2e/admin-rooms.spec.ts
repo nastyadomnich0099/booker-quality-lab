@@ -34,18 +34,37 @@ test.describe('Admin rooms', { tag: '@ui' }, () => {
     await expect(adminRoomsPage.rowFor(room.roomName)).toBeVisible();
   });
 
-  test('admin cannot create a room without a name', async ({ adminRoomsPage, page }) => {
-    // Assert on this test's own create request, not on the shared room list:
-    // a total row count is unreliable (async load + parallel tests change it).
-    await adminRoomsPage.open();
-    await adminRoomsPage.price.fill('100');
-    const createResponse = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && /\/room\/?$/.test(new URL(r.url()).pathname),
-    );
+  for (const { title, roomName, knownBug } of [
+    { title: 'without a name', roomName: '', knownBug: undefined },
+    {
+      title: 'with a whitespace-only name',
+      roomName: '   ',
+      knownBug: 'BUG-02: a whitespace-only room name is accepted (201), see docs/FINDINGS.md',
+    },
+  ]) {
+    test(`admin cannot create a room ${title}`, async ({
+      adminRoomsPage,
+      page,
+      cleanupRoomNamed,
+    }) => {
+      // Known defect: the test turns red when it is fixed — then remove this line.
+      test.fail(knownBug !== undefined, knownBug);
+      // If the room is created anyway (bug), delete it after the test.
+      cleanupRoomNamed(roomName);
+      await adminRoomsPage.open();
+      await adminRoomsPage.roomName.fill(roomName);
+      await adminRoomsPage.price.fill('100');
+      // Assert on this test's own create request, not on the shared room list:
+      // a total row count is unreliable (async load + parallel tests change it).
+      const createResponse = page.waitForResponse(
+        (r) => r.request().method() === 'POST' && /\/room\/?$/.test(new URL(r.url()).pathname),
+      );
 
-    await adminRoomsPage.createButton.click();
+      await adminRoomsPage.createButton.click();
 
-    await expect(adminRoomsPage.errorAlert).toContainText('Room name must be set');
-    expect((await createResponse).status()).toBe(400);
-  });
+      // Status first: for the known bug the test fails fast and for that exact reason.
+      expect((await createResponse).status()).toBe(400);
+      await expect(adminRoomsPage.errorAlert).toContainText('Room name must be set');
+    });
+  }
 });

@@ -1,6 +1,6 @@
 import { test as base, expect, request as playwrightRequest } from '@playwright/test';
 import { BookerApi } from '../api/BookerApi';
-import type { NewRoom, Room } from '../api/schemas';
+import { RoomRefListSchema, type NewRoom, type Room } from '../api/schemas';
 import { buildRoom } from '../data/factories';
 import { AdminLoginPage } from '../pages/AdminLoginPage';
 import { AdminRoomsPage } from '../pages/AdminRoomsPage';
@@ -59,7 +59,11 @@ export const test = base.extend<Fixtures>({
     const names: string[] = [];
     await use((roomName) => names.push(roomName));
     if (names.length === 0) return;
-    const rooms = await adminApi.listRooms();
+    // Lenient parse (not listRooms()): a room left by a failed negative test may break
+    // the strict contract, e.g. a blank name — it still has to be found and deleted.
+    const response = await adminApi.raw.listRooms();
+    await expect(response).toBeOK();
+    const { rooms } = RoomRefListSchema.parse(await response.json());
     for (const room of rooms.filter((r) => names.includes(r.roomName))) {
       await adminApi.deleteRoom(room.roomid);
     }
