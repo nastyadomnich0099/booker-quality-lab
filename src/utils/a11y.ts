@@ -21,7 +21,9 @@ type KnownIssue = {
  * Known, already-reported violations, scoped to "rule + element".
  * A known issue does not fail the build, but it stays visible in the report (annotations
  * + the full axe-results.json attachment). Anything new and serious fails the test —
- * a new rule, or a known rule on a new element. Remove entries when the finding is fixed.
+ * a new rule, or a known rule on a new element.
+ * If an entry's element is on the page but no longer violates its rule, the scan adds a
+ * "possibly fixed" annotation: verify the fix and remove the entry.
  */
 export const KNOWN_ISSUES: KnownIssue[] = [
   { rule: 'label', selector: '#description', finding: 'A11Y-01' },
@@ -33,30 +35,46 @@ export const KNOWN_ISSUES: KnownIssue[] = [
 
   {
     rule: 'color-contrast',
-    selector: 'small > a[href="http://www.mwtestconsultancy.co.uk"]',
+    selector: 'footer small > a[href="http://www.mwtestconsultancy.co.uk"]',
     finding: 'A11Y-05',
   },
-  { rule: 'color-contrast', selector: 'a[href="/cookie"]', finding: 'A11Y-05' },
-  { rule: 'color-contrast', selector: 'a[href="/privacy"]', finding: 'A11Y-05' },
-  { rule: 'color-contrast', selector: 'small > a[href="/admin"]', finding: 'A11Y-05' },
+  { rule: 'color-contrast', selector: 'footer small > a[href="/cookie"]', finding: 'A11Y-05' },
+  { rule: 'color-contrast', selector: 'footer small > a[href="/privacy"]', finding: 'A11Y-05' },
+  { rule: 'color-contrast', selector: 'footer small > a[href="/admin"]', finding: 'A11Y-05' },
 
-  { rule: 'link-name', selector: 'a.rounded-circle:has(> i.bi-facebook)', finding: 'A11Y-06' },
-  { rule: 'link-name', selector: 'a.rounded-circle:has(> i.bi-instagram)', finding: 'A11Y-06' },
-  { rule: 'link-name', selector: 'a.rounded-circle:has(> i.bi-twitter)', finding: 'A11Y-06' },
+  {
+    rule: 'link-name',
+    selector: 'footer a.rounded-circle:has(> i.bi-facebook)',
+    finding: 'A11Y-06',
+  },
+  {
+    rule: 'link-name',
+    selector: 'footer a.rounded-circle:has(> i.bi-instagram)',
+    finding: 'A11Y-06',
+  },
+  {
+    rule: 'link-name',
+    selector: 'footer a.rounded-circle:has(> i.bi-twitter)',
+    finding: 'A11Y-06',
+  },
 
-  { rule: 'label', selector: '.react-datepicker__input-container > input', finding: 'A11Y-07' },
+  {
+    rule: 'label',
+    selector: '#booking .react-datepicker__input-container > input',
+    finding: 'A11Y-07',
+  },
 
-  { rule: 'color-contrast', selector: 'button.btn-outline-danger', finding: 'A11Y-08' },
+  { rule: 'color-contrast', selector: 'nav.navbar button.btn-outline-danger', finding: 'A11Y-08' },
   // Data-dependent: only present when a room without features exists.
   { rule: 'color-contrast', selector: '#details > span', finding: 'A11Y-08' },
 ];
 
-/** Returns the finding id if the element axe reported matches a known issue for this rule. */
-async function knownFinding(
+/** Returns the known issue whose rule matches and whose selector matches the reported element. */
+async function findKnownIssue(
   page: Page,
   rule: string,
   target: unknown[],
-): Promise<string | undefined> {
+): Promise<KnownIssue | undefined> {
   const candidates = KNOWN_ISSUES.filter((k) => k.rule === rule);
   // Elements inside iframes / shadow DOM have a multi-part target: never treat them as known.
   const [selector] = target;
@@ -69,7 +87,20 @@ async function knownFinding(
     },
     [selector, candidates.map((k) => k.selector)] as const,
   );
-  return index >= 0 ? candidates[index]?.finding : undefined;
+  return candidates[index];
+}
+
+/**
+ * Known issues that matched nothing in this scan although their element is on the page:
+ * the defect is probably fixed. Entries whose element is absent (another page) are ignored.
+ */
+async function possiblyFixed(page: Page, matched: Set<KnownIssue>): Promise<KnownIssue[]> {
+  const unmatched = KNOWN_ISSUES.filter((k) => !matched.has(k));
+  const present = await page.evaluate(
+    (selectors) => selectors.map((s) => document.querySelector(s) !== null),
+    unmatched.map((k) => k.selector),
+  );
+  return unmatched.filter((_, i) => present[i]);
 }
 
 export async function scanPage(page: Page, testInfo: TestInfo) {
@@ -82,15 +113,17 @@ export async function scanPage(page: Page, testInfo: TestInfo) {
   });
 
   const blocking: string[] = [];
+  const matched = new Set<KnownIssue>();
   for (const violation of results.violations) {
     if (violation.impact !== 'serious' && violation.impact !== 'critical') continue;
 
     const unknownTargets: string[] = [];
     for (const node of violation.nodes) {
-      const finding = await knownFinding(page, violation.id, node.target);
-      if (finding) {
+      const known = await findKnownIssue(page, violation.id, node.target);
+      if (known) {
+        matched.add(known);
         testInfo.annotations.push({
-          type: `known a11y issue ${finding}`,
+          type: `known a11y issue ${known.finding}`,
           description: `${violation.id} on ${node.target.join(' ')}`,
         });
       } else {
@@ -106,5 +139,14 @@ export async function scanPage(page: Page, testInfo: TestInfo) {
       );
     }
   }
+
+  // A warning, not a failure: the fix still has to be verified before the entry is removed.
+  for (const issue of await possiblyFixed(page, matched)) {
+    testInfo.annotations.push({
+      type: `warning: known a11y issue ${issue.finding} possibly fixed`,
+      description: `no ${issue.rule} violation on "${issue.selector}" — verify and remove it from KNOWN_ISSUES`,
+    });
+  }
+
   return blocking;
 }
