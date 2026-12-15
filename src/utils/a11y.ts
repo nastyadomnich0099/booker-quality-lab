@@ -3,15 +3,74 @@ import type { Page, TestInfo } from '@playwright/test';
 
 export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-/**
- * Known, already-reported violations: axe rule id → ticket.
- * A known issue does not fail the build, but it stays visible in the report.
- * Anything new and serious fails the test — so regressions are caught, and
- * the list is a conscious decision, not a silent `exclude`.
- */
-export const KNOWN_ISSUES: Record<string, string> = {
-  // 'color-contrast': 'A11Y-05 — low contrast in footer links',
+type KnownIssue = {
+  /** axe rule id. */
+  rule: string;
+  /**
+   * Stable CSS selector of the affected element. A violation node is "known" only if the
+   * element axe reports matches it — so the same rule on any other element still fails.
+   * Do not copy axe's own targets: they can be positional (`:nth-child`) or contain data
+   * (`input[value="15/12/2026"]`) and break the next day.
+   */
+  selector: string;
+  /** Finding id in docs/FINDINGS.md. */
+  finding: string;
 };
+
+/**
+ * Known, already-reported violations, scoped to "rule + element".
+ * A known issue does not fail the build, but it stays visible in the report (annotations
+ * + the full axe-results.json attachment). Anything new and serious fails the test —
+ * a new rule, or a known rule on a new element. Remove entries when the finding is fixed.
+ */
+export const KNOWN_ISSUES: KnownIssue[] = [
+  { rule: 'label', selector: '#description', finding: 'A11Y-01' },
+
+  { rule: 'label', selector: '#roomName', finding: 'A11Y-02' },
+  { rule: 'label', selector: '#roomPrice', finding: 'A11Y-02' },
+  { rule: 'select-name', selector: '#type', finding: 'A11Y-02' },
+  { rule: 'select-name', selector: '#accessible', finding: 'A11Y-02' },
+
+  {
+    rule: 'color-contrast',
+    selector: 'small > a[href="http://www.mwtestconsultancy.co.uk"]',
+    finding: 'A11Y-05',
+  },
+  { rule: 'color-contrast', selector: 'a[href="/cookie"]', finding: 'A11Y-05' },
+  { rule: 'color-contrast', selector: 'a[href="/privacy"]', finding: 'A11Y-05' },
+  { rule: 'color-contrast', selector: 'small > a[href="/admin"]', finding: 'A11Y-05' },
+
+  { rule: 'link-name', selector: 'a.rounded-circle:has(> i.bi-facebook)', finding: 'A11Y-06' },
+  { rule: 'link-name', selector: 'a.rounded-circle:has(> i.bi-instagram)', finding: 'A11Y-06' },
+  { rule: 'link-name', selector: 'a.rounded-circle:has(> i.bi-twitter)', finding: 'A11Y-06' },
+
+  { rule: 'label', selector: '.react-datepicker__input-container > input', finding: 'A11Y-07' },
+
+  { rule: 'color-contrast', selector: 'button.btn-outline-danger', finding: 'A11Y-08' },
+  // Data-dependent: only present when a room without features exists.
+  { rule: 'color-contrast', selector: '#details > span', finding: 'A11Y-08' },
+];
+
+/** Returns the finding id if the element axe reported matches a known issue for this rule. */
+async function knownFinding(
+  page: Page,
+  rule: string,
+  target: unknown[],
+): Promise<string | undefined> {
+  const candidates = KNOWN_ISSUES.filter((k) => k.rule === rule);
+  // Elements inside iframes / shadow DOM have a multi-part target: never treat them as known.
+  const [selector] = target;
+  if (candidates.length === 0 || target.length !== 1 || typeof selector !== 'string')
+    return undefined;
+  const index = await page.evaluate(
+    ([sel, knownSelectors]) => {
+      const element = document.querySelector(sel);
+      return element ? knownSelectors.findIndex((s) => element.matches(s)) : -1;
+    },
+    [selector, candidates.map((k) => k.selector)] as const,
+  );
+  return index >= 0 ? candidates[index]?.finding : undefined;
+}
 
 export async function scanPage(page: Page, testInfo: TestInfo) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
@@ -22,10 +81,30 @@ export async function scanPage(page: Page, testInfo: TestInfo) {
     contentType: 'application/json',
   });
 
-  const blocking = results.violations.filter(
-    (v) => (v.impact === 'serious' || v.impact === 'critical') && !(v.id in KNOWN_ISSUES),
-  );
+  const blocking: string[] = [];
+  for (const violation of results.violations) {
+    if (violation.impact !== 'serious' && violation.impact !== 'critical') continue;
 
-  // Readable summary instead of a huge object diff when the test fails.
-  return blocking.map((v) => `${v.impact}: ${v.id} — ${v.help} (${v.nodes.length} element(s))`);
+    const unknownTargets: string[] = [];
+    for (const node of violation.nodes) {
+      const finding = await knownFinding(page, violation.id, node.target);
+      if (finding) {
+        testInfo.annotations.push({
+          type: `known a11y issue ${finding}`,
+          description: `${violation.id} on ${node.target.join(' ')}`,
+        });
+      } else {
+        unknownTargets.push(node.target.join(' '));
+      }
+    }
+
+    // Readable summary instead of a huge object diff when the test fails.
+    if (unknownTargets.length > 0) {
+      blocking.push(
+        `${violation.impact}: ${violation.id} — ${violation.help} ` +
+          `(${unknownTargets.length} element(s): ${unknownTargets.join(', ')})`,
+      );
+    }
+  }
+  return blocking;
 }
