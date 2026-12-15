@@ -1,0 +1,109 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * *' # nightly full regression
+  workflow_dispatch:
+    inputs:
+      run_perf:
+        description: 'Run k6 smoke load test'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASE_URL: ${{ vars.BASE_URL || 'https://automationintesting.online' }}
+  ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+  ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+
+jobs:
+  # 1. Static checks: seconds, no browser. Catches forgotten awaits and bad practices.
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+
+  # 2. Pull requests: fast smoke suite as a merge gate.
+  smoke:
+    if: github.event_name == 'pull_request'
+    needs: quality
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx playwright test --grep @smoke --project=api --project=chromium
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: smoke-report
+          path: blob-report/
+          retention-days: 7
+
+  # 3. main and nightly: full regression in all browsers, split across 3 machines.
+  regression:
+    if: github.event_name != 'pull_request'
+    needs: quality
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx playwright test --shard=${{ matrix.shard }}/3
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 7
+
+  # 4. Merge shard results into one HTML report and publish it to GitHub Pages.
+  report:
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    needs: regression
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+      - run: npx playwright merge-reports --reporter html ./all-blob-reports
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: playwright-report }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  # 5. Load test: manual only, light profile — the target is a shared public demo.
+  perf:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_perf
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: k6 smoke load
+        run: docker run --rm -i -e BASE_URL -e PROFILE=smoke grafana/k6 run - < perf/rooms-load.js

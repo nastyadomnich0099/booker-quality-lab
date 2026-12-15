@@ -1,0 +1,40 @@
+import { test, expect, asAdmin } from '../../src/fixtures';
+import { scanPage } from '../../src/utils/a11y';
+
+/**
+ * Automated WCAG 2.2 AA scan. Automation finds roughly a third of issues;
+ * the rest is covered by docs/A11Y_CHECKLIST.md (keyboard, VoiceOver, zoom).
+ */
+test.describe('Accessibility scan (axe, WCAG 2.2 AA)', { tag: '@a11y' }, () => {
+  test('home page', async ({ homePage, page }, testInfo) => {
+    await homePage.open();
+
+    expect(await scanPage(page, testInfo)).toEqual([]);
+  });
+
+  test('contact form with validation errors', async ({ homePage, page }, testInfo) => {
+    await homePage.open();
+    await homePage.contactForm.submitButton.click();
+    await expect(homePage.contactForm.errors.first()).toBeVisible();
+
+    // Error states are where accessibility usually breaks — scan them too.
+    expect(await scanPage(page, testInfo)).toEqual([]);
+  });
+
+  test('admin login page', async ({ loginPage, page }, testInfo) => {
+    await loginPage.open();
+
+    expect(await scanPage(page, testInfo)).toEqual([]);
+  });
+
+  test.describe('as admin', () => {
+    test.use(asAdmin);
+
+    test('admin rooms page', async ({ adminRoomsPage, page }, testInfo) => {
+      await adminRoomsPage.open();
+      await expect(adminRoomsPage.createButton).toBeVisible();
+
+      expect(await scanPage(page, testInfo)).toEqual([]);
+    });
+  });
+});
