@@ -1,4 +1,4 @@
-# Booker Quality Lab
+git branch -M main# Booker Quality Lab
 
 Test automation portfolio for [Restful Booker Platform](https://automationintesting.online) —
 a demo hotel booking app built for testers.

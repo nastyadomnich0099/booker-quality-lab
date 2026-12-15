@@ -20,6 +20,12 @@ type Fixtures = {
   createRoom: (overrides?: Partial<NewRoom>) => Promise<Room>;
   /** Tracks rooms created through the UI so they are cleaned up too. */
   cleanupRoomNamed: (roomName: string) => void;
+  /**
+   * Key that moves focus to the next focusable element, including buttons and links.
+   * WebKit follows Safari's default: plain Tab skips buttons/links unless
+   * "Press Tab to highlight each item" is on; Alt(Option)+Tab is the equivalent keystroke.
+   */
+  tabKey: string;
 
   homePage: HomePage;
   loginPage: AdminLoginPage;
@@ -57,6 +63,10 @@ export const test = base.extend<Fixtures>({
     for (const room of rooms.filter((r) => names.includes(r.roomName))) {
       await adminApi.deleteRoom(room.roomid);
     }
+  },
+
+  tabKey: async ({ browserName }, use) => {
+    await use(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   },
 
   homePage: async ({ page }, use) => {

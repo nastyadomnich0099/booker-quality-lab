@@ -10,7 +10,9 @@ export class AdminLoginPage {
     this.username = page.getByLabel('Username');
     this.password = page.getByLabel('Password');
     this.loginButton = page.getByRole('button', { name: 'Login' });
-    this.errorAlert = page.getByRole('alert');
+    // Next.js injects an always-present, empty role="alert" route announcer
+    // (<next-route-announcer>, shadow DOM). The login error is the alert that has text.
+    this.errorAlert = page.getByRole('alert').filter({ hasText: /\S/ });
   }
 
   async open(): Promise<void> {

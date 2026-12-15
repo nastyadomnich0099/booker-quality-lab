@@ -34,14 +34,18 @@ test.describe('Admin rooms', { tag: '@ui' }, () => {
     await expect(adminRoomsPage.rowFor(room.roomName)).toBeVisible();
   });
 
-  test('admin cannot create a room without a name', async ({ adminRoomsPage }) => {
+  test('admin cannot create a room without a name', async ({ adminRoomsPage, page }) => {
+    // Assert on this test's own create request, not on the shared room list:
+    // a total row count is unreliable (async load + parallel tests change it).
     await adminRoomsPage.open();
-    const rowsBefore = await adminRoomsPage.roomRows.count();
-
     await adminRoomsPage.price.fill('100');
+    const createResponse = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && /\/room\/?$/.test(new URL(r.url()).pathname),
+    );
+
     await adminRoomsPage.createButton.click();
 
     await expect(adminRoomsPage.errorAlert).toContainText('Room name must be set');
-    await expect(adminRoomsPage.roomRows).toHaveCount(rowsBefore);
+    expect((await createResponse).status()).toBe(400);
   });
 });

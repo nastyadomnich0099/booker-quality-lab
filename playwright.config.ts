@@ -18,7 +18,8 @@ export default defineConfig({
   use: {
     baseURL: env.baseUrl,
     testIdAttribute: 'data-testid',
-    trace: 'on-first-retry',
+    // retain-on-failure (not on-first-retry): locally retries = 0, so on-first-retry never records.
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },

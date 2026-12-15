@@ -37,17 +37,17 @@ test.describe('Contact form', { tag: '@ui' }, () => {
   test(
     'form can be completed with the keyboard only',
     { tag: '@a11y' },
-    async ({ homePage, page }) => {
+    async ({ homePage, page, tabKey }) => {
       const message = buildMessage();
       const form = homePage.contactForm;
 
       await form.name.focus();
       await page.keyboard.type(message.name);
       for (const value of [message.email, message.phone, message.subject, message.description]) {
-        await page.keyboard.press('Tab');
+        await page.keyboard.press(tabKey);
         await page.keyboard.type(value);
       }
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
       await expect(form.submitButton).toBeFocused();
       await page.keyboard.press('Enter');
 
