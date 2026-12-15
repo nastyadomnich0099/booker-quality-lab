@@ -3,6 +3,7 @@ node_modules/
 .auth/
 test-results/
 playwright-report/
+reports/
 blob-report/
 all-blob-reports/
 perf/results/

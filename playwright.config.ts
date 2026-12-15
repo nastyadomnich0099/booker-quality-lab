@@ -12,8 +12,10 @@ export default defineConfig({
     timeout: 7_000,
     toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled' },
   },
-  // Locally: HTML report. In CI: a blob per shard (merged later) + GitHub annotations.
-  reporter: process.env.CI ? [['blob'], ['github']] : [['html', { open: 'never' }], ['list']],
+  // Locally: HTML report + JSON for /triage. In CI: a blob per shard (merged later) + GitHub annotations.
+  reporter: process.env.CI
+    ? [['blob'], ['github']]
+    : [['html', { open: 'never' }], ['list'], ['json', { outputFile: 'reports/last-run.json' }]],
 
   use: {
     baseURL: env.baseUrl,

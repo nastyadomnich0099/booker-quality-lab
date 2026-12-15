@@ -23,6 +23,8 @@ export default tseslint.config(
       '@typescript-eslint/no-misused-promises': 'error',
     },
   },
+  // Plain JS scripts are not in tsconfig.json: lint them without type information.
+  { files: ['scripts/**/*.mjs'], ...tseslint.configs.disableTypeChecked },
   {
     ...playwright.configs['flat/recommended'],
     files: ['tests/**/*.ts', 'src/**/*.ts'],

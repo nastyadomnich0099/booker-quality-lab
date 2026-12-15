@@ -3,6 +3,10 @@
     "playwright": {
       "command": "npx",
       "args": ["@playwright/mcp@latest"]
+    },
+    "playwright-a11y": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest", "--isolated"]
     }
   }
 }
